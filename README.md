@@ -1,15 +1,42 @@
 # fq
 
+[![CI](https://github.com/Async23/fq/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/Async23/fq/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Async23/fq?style=flat-square)](https://github.com/Async23/fq/releases/latest)
+[![Platform: macOS 13+](https://img.shields.io/badge/macOS-13%2B-000000?style=flat-square&logo=apple&logoColor=white)](Package.swift)
+[![Swift 6.0](https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white)](Package.swift)
+[![License: MIT](https://img.shields.io/github/license/Async23/fq?style=flat-square)](LICENSE)
+
 `fq` 是 macOS 的终端版“强制退出应用”：输入一条命令，在原生 TUI 中筛选普通 GUI 应用，选择一个或多个应用并确认后退出。
 
 它不依赖 `fzf`，也不是 `btop` 的进程列表换皮。应用范围来自 macOS 的 `NSWorkspace`，并只保留系统标记为 `.regular` 的应用，因此更接近 `Cmd + Option + Esc` 所展示的“应用”，而不是所有 Unix 进程。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/preview-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/preview-light.svg" />
+  <img alt="fq 终端应用选择器界面预览（合成演示数据）" src="docs/assets/preview-light.svg" width="100%" />
+</picture>
+
 ## 安装
 
-需要 macOS 13 或更新版本，以及 Xcode Command Line Tools。
+### 方式一：下载预编译二进制（推荐，macOS 13+ Universal）
+
+从 [GitHub Releases](https://github.com/Async23/fq/releases/latest) 下载 `fq-v0.1.0-macos-universal.tar.gz`（同时支持 Apple Silicon 与 Intel）：
 
 ```sh
-cd ~/code/demo/fq
+curl -fsSLO https://github.com/Async23/fq/releases/download/v0.1.0/fq-v0.1.0-macos-universal.tar.gz
+curl -fsSLO https://github.com/Async23/fq/releases/download/v0.1.0/checksums.txt
+shasum -a 256 --check --ignore-missing checksums.txt
+tar -xzf fq-v0.1.0-macos-universal.tar.gz
+install -d ~/.local/bin && install -m 0755 fq ~/.local/bin/fq
+```
+
+### 方式二：从源码构建
+
+需要 macOS 13 或更新版本，以及 Xcode Command Line Tools（Swift 6.0+）：
+
+```sh
+git clone https://github.com/Async23/fq.git
+cd fq
 make install
 ```
 
@@ -85,3 +112,7 @@ make check        # 格式检查、测试、Release 构建
 - `fq`：极薄的可执行入口。
 
 这种边界让纯逻辑无需启动 AppKit 或真实终端即可测试，同时把 macOS 与终端细节封装在内部适配器后面。
+
+## 许可证
+
+[MIT](LICENSE)
