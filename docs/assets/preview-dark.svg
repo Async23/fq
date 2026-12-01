@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="470" viewBox="0 0 920 470" role="img" aria-label="fq terminal application picker preview (dark theme)">
+  <rect width="920" height="470" rx="12" fill="#0d1117"/>
+
+  <!-- Terminal Window -->
+  <rect x="20" y="18" width="880" height="434" rx="10" fill="#1a1e26" stroke="#303642" stroke-width="1.2"/>
+  <path d="M 30 18 H 890 Q 900 18 900 28 V 52 H 20 V 28 Q 20 18 30 18 Z" fill="#232833"/>
+  <line x1="20" y1="52" x2="900" y2="52" stroke="#303642" stroke-width="1"/>
+  <circle cx="40" cy="35" r="5.5" fill="#ff5f56"/>
+  <circle cx="58" cy="35" r="5.5" fill="#ffbd2e"/>
+  <circle cx="76" cy="35" r="5.5" fill="#27c93f"/>
+  <text x="460" y="39" text-anchor="middle" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="12" fill="#9aa4b2">fq — macOS Terminal Force Quit Picker (synthetic demo)</text>
+
+  <!-- TUI Outer Frame -->
+  <rect x="38" y="70" width="844" height="364" rx="0" fill="none" stroke="#5faf5f" stroke-width="1.4"/>
+
+  <!-- Top Border Labels (masked over top stroke) -->
+  <rect x="52" y="60" width="32" height="20" fill="#1a1e26"/>
+  <text x="60" y="74" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13" font-weight="700" fill="#5faf5f">fq</text>
+
+  <rect x="478" y="60" width="390" height="20" fill="#1a1e26"/>
+  <text x="860" y="74" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="12" fill="#5faf5f">f 筛选 │ u 暂停 │ r 反向:关 │ ‹ 智能 › │ 实时 │ 模式 强退</text>
+
+  <!-- Status / Filter Row -->
+  <text x="54" y="97" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13" fill="#8b949e">筛选  <tspan fill="#dcdfe4">全部应用</tspan></text>
+  <text x="866" y="97" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13" fill="#8b949e"><tspan fill="#7ee787" font-weight="700">已选 2</tspan> · 8 个应用</text>
+
+  <!-- Table Header -->
+  <text x="130" y="127" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13" font-weight="700" fill="#ffffff">PID</text>
+  <text x="150" y="127" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13" font-weight="700" fill="#ffffff">应用</text>
+  <text x="356" y="127" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13" font-weight="700" fill="#ffffff">BUNDLE ID</text>
+  <text x="733" y="127" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13" font-weight="700" fill="#ffffff">状态</text>
+
+  <!-- Application Rows -->
+  <rect x="40" y="138" width="840" height="28" rx="3" fill="#dcdfe4"/>
+  <text x="54" y="157" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="14" font-weight="700" fill="#1a1e26" xml:space="preserve">› </text>
+  <text x="130" y="157" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="700" fill="#1a1e26">1420</text>
+  <text x="150" y="157" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="700" fill="#1a1e26">Terminal</text>
+  <text x="356" y="157" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="700" fill="#1a1e26">com.apple.Terminal</text>
+  <text x="733" y="157" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="700" fill="#1a1e26">● 活跃</text>
+  <text x="54" y="187" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="14" font-weight="700" fill="#7ee787" xml:space="preserve"> ✓</text>
+  <text x="130" y="187" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">1284</text>
+  <text x="150" y="187" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#dcdfe4">Safari</text>
+  <text x="356" y="187" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">com.apple.Safari</text>
+  <text x="733" y="187" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">—</text>
+  <text x="54" y="217" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="14" font-weight="700" fill="#7ee787" xml:space="preserve"> ✓</text>
+  <text x="130" y="217" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">2091</text>
+  <text x="150" y="217" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#dcdfe4">Xcode</text>
+  <text x="356" y="217" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">com.apple.dt.Xcode</text>
+  <text x="733" y="217" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">—</text>
+  <text x="54" y="247" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="14" font-weight="700" fill="#dcdfe4" xml:space="preserve">  </text>
+  <text x="130" y="247" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">612</text>
+  <text x="150" y="247" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#dcdfe4">Finder</text>
+  <text x="356" y="247" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">com.apple.finder</text>
+  <text x="733" y="247" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">—</text>
+  <text x="54" y="277" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="14" font-weight="700" fill="#dcdfe4" xml:space="preserve">  </text>
+  <text x="130" y="277" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">1853</text>
+  <text x="150" y="277" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#dcdfe4">Notes</text>
+  <text x="356" y="277" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">com.apple.Notes</text>
+  <text x="733" y="277" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">◇ 隐藏</text>
+  <text x="54" y="307" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="14" font-weight="700" fill="#dcdfe4" xml:space="preserve">  </text>
+  <text x="130" y="307" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">2310</text>
+  <text x="150" y="307" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#dcdfe4">Preview</text>
+  <text x="356" y="307" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">com.apple.Preview</text>
+  <text x="733" y="307" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">—</text>
+  <text x="54" y="337" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="14" font-weight="700" fill="#dcdfe4" xml:space="preserve">  </text>
+  <text x="130" y="337" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">2745</text>
+  <text x="150" y="337" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#dcdfe4">Activity Monitor</text>
+  <text x="356" y="337" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">com.apple.ActivityMonitor</text>
+  <text x="733" y="337" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">◇ 隐藏</text>
+  <text x="54" y="367" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="14" font-weight="700" fill="#dcdfe4" xml:space="preserve">  </text>
+  <text x="130" y="367" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">3102</text>
+  <text x="150" y="367" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#dcdfe4">System Settings</text>
+  <text x="356" y="367" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">com.apple.systempreferences</text>
+  <text x="733" y="367" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="13.5" font-weight="400" fill="#8b949e">—</text>
+
+  <!-- Subtle Inline Confirmation Hint Strip -->
+  <line x1="52" y1="396" x2="868" y2="396" stroke="#303642" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="54" y="418" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="12.5" fill="#e5c07b">! 按 Enter / K 确认强制退出已选 2 个应用 · 确认时保留列表上下文（y 执行 │ n/Esc 返回）</text>
+
+  <!-- Bottom Border Labels (masked over bottom stroke) -->
+  <rect x="52" y="424" width="554" height="20" fill="#1a1e26"/>
+  <text x="60" y="438" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="11.5" fill="#5faf5f">jk 移动 │ Space 标记 │ v 范围 │ a/i/x │ ↵ 操作 │ t 退出 │ K 强退 │ ? 帮助 │ q 关闭</text>
+
+  <rect x="778" y="424" width="90" height="20" fill="#1a1e26"/>
+  <text x="860" y="438" text-anchor="end" font-family="'SF Mono', 'Menlo', 'Monaco', 'PingFang SC', 'Hiragino Sans GB', monospace" font-size="11.5" font-weight="600" fill="#5faf5f">已选 2 · 1/8</text>
+</svg>
