@@ -205,7 +205,7 @@ public final class FQCommand {
       q / Esc / Ctrl-C        取消
 
     有标记时，Enter、t 或 K 会对整组应用执行同一个动作；没有标记时只操作当前行。
-    确认时保留应用列表；按 y 执行，按 n、Esc、Enter 或 Space 返回。
+    确认页列出全部目标，可用方向键或滚轮核对。按 y 执行，按 n、Esc、Enter 或 Space 返回。
     应用列表会自动刷新，并按进程身份保留当前选择与确认目标。
     fq 只显示 macOS 认定为普通 GUI 应用的进程，不显示守护进程和大多数菜单栏工具。
     """ + "\n"

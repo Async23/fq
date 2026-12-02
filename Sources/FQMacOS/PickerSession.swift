@@ -12,13 +12,29 @@ struct ApplicationExitPlan: Equatable {
 }
 
 struct PickerConfirmation: Equatable {
-  let plan: ApplicationExitPlan
+  var plan: ApplicationExitPlan
+  var firstVisibleIndex = 0
   var isDirectExecutionArmed = false
+}
+
+private enum PickerMarks: Equatable {
+  case none
+  case selected([ApplicationIdentity])
+  case expired
+
+  init(_ identities: [ApplicationIdentity]) {
+    self = identities.isEmpty ? .none : .selected(identities)
+  }
+
+  var identities: [ApplicationIdentity] {
+    if case .selected(let identities) = self { return identities }
+    return []
+  }
 }
 
 private struct PickerRangeSelection: Equatable {
   let anchorIdentity: ApplicationIdentity
-  let baselineMarkedIdentities: [ApplicationIdentity]
+  let baselineMarks: PickerMarks
 }
 
 struct PickerFilterEdit: Equatable {
@@ -151,10 +167,10 @@ struct PickerSession {
   private(set) var state: PickerState
   let defaultAction: ApplicationExitAction
   private(set) var phase: PickerPhase = .browse
-  private(set) var statusMessage: String?
+  private var feedback: String?
   private(set) var isPaused = false
   private(set) var viewportStartIndex = 0
-  private(set) var markedApplicationIdentities: [ApplicationIdentity] = []
+  private var marks: PickerMarks = .none
   private var viewportListRows: Int?
   private var latestApplications: [ApplicationCandidate]
   private var rangeSelection: PickerRangeSelection?
@@ -174,6 +190,19 @@ struct PickerSession {
       return nil
     }
     return confirmation.plan
+  }
+
+  var markedApplicationIdentities: [ApplicationIdentity] { marks.identities }
+
+  var statusMessage: String? {
+    if phase == .browse, marks == .expired {
+      return "已标记的应用均已退出，请重新选择"
+    }
+    return feedback
+  }
+
+  var displayedApplications: [ApplicationCandidate] {
+    confirmationPlan?.applications ?? state.visibleApplications
   }
 
   var confirmationAvailableApplications: [ApplicationCandidate] {
@@ -208,13 +237,14 @@ struct PickerSession {
     markedApplicationIdentities.contains(application.id)
   }
 
-  func isConfirmationTarget(_ application: ApplicationCandidate) -> Bool {
-    confirmationPlan?.applications.contains(where: { $0.id == application.id }) == true
-  }
-
   func visibleApplicationRange(listRows: Int) -> Range<Int> {
-    let visibleCount = state.visibleApplications.count
     let rowCount = max(0, listRows)
+    if case .confirming(let confirmation) = phase {
+      let count = confirmation.plan.applications.count
+      let first = min(confirmation.firstVisibleIndex, max(0, count - rowCount))
+      return first..<min(first + rowCount, count)
+    }
+    let visibleCount = state.visibleApplications.count
     guard visibleCount > 0, rowCount > 0 else {
       return 0..<0
     }
@@ -233,12 +263,18 @@ struct PickerSession {
   mutating func synchronizeViewport(listRows: Int) {
     let rowCount = max(1, listRows)
     viewportListRows = rowCount
-    viewportStartIndex = visibleApplicationRange(listRows: rowCount).lowerBound
+    let start = visibleApplicationRange(listRows: rowCount).lowerBound
+    if case .confirming(var confirmation) = phase {
+      confirmation.firstVisibleIndex = start
+      phase = .confirming(confirmation)
+    } else {
+      viewportStartIndex = start
+    }
   }
 
   @discardableResult
   mutating func replaceApplications(_ applications: [ApplicationCandidate]) -> Bool {
-    let previousAvailableTargetCount = confirmationAvailableApplications.count
+    let previousAvailableTargets = confirmationAvailableApplications.map(\.id)
     latestApplications = applications
 
     var shouldRedraw = false
@@ -253,36 +289,22 @@ struct PickerSession {
       }
     }
 
-    if case .confirming(let confirmation) = phase {
+    if case .confirming(var confirmation) = phase {
       let refreshedApplications = confirmation.plan.applications.map { target in
         applications.first(where: { $0.id == target.id }) ?? target
       }
-      let refreshedConfirmation = PickerConfirmation(
-        plan: ApplicationExitPlan(
+      if refreshedApplications != confirmation.plan.applications {
+        confirmation.plan = ApplicationExitPlan(
           applications: refreshedApplications,
           action: confirmation.plan.action
-        ),
-        isDirectExecutionArmed: confirmation.isDirectExecutionArmed
-      )
-      if refreshedConfirmation != confirmation {
-        phase = .confirming(refreshedConfirmation)
+        )
         shouldRedraw = true
       }
-    }
-
-    let availableTargetCountChanged =
-      previousAvailableTargetCount != confirmationAvailableApplications.count
-    if case .confirming(var confirmation) = phase,
-      availableTargetCountChanged,
-      confirmation.isDirectExecutionArmed
-    {
-      confirmation.isDirectExecutionArmed = false
+      if previousAvailableTargets != confirmationAvailableApplications.map(\.id) {
+        confirmation.isDirectExecutionArmed = false
+        shouldRedraw = true
+      }
       phase = .confirming(confirmation)
-      shouldRedraw = true
-    }
-
-    if availableTargetCountChanged {
-      shouldRedraw = true
     }
     if let viewportListRows {
       synchronizeViewport(listRows: viewportListRows)
@@ -311,7 +333,7 @@ struct PickerSession {
       }
       return handleConfirmation(event, confirmation: confirmation)
     }
-    statusMessage = nil
+    feedback = nil
 
     switch phase {
     case .browse:
@@ -338,7 +360,6 @@ struct PickerSession {
       moveSelection(by: offset)
     case .positionViewport(let startIndex, let listRows):
       positionViewport(at: startIndex, listRows: listRows)
-      updateRangeSelection()
     case .moveHorizontal(let offset):
       finishRangeSelection(commit: true, announce: false)
       state.cycleSort(by: offset)
@@ -347,11 +368,9 @@ struct PickerSession {
     case .confirmExit, .cancelExit:
       return .stay(redraw: false)
     case .first:
-      state.moveToFirst()
-      updateRangeSelection()
+      moveSelection(by: -state.selectedIndex)
     case .last:
-      state.moveToLast()
-      updateRangeSelection()
+      moveSelection(by: state.visibleApplications.count - 1 - state.selectedIndex)
     case .backspace:
       guard !state.query.isEmpty else {
         return .stay(redraw: false)
@@ -408,10 +427,10 @@ struct PickerSession {
         finishRangeSelection(commit: true, announce: false)
         togglePause()
       default:
-        statusMessage = "筛选请先按 f 或 /"
+        feedback = "筛选请先按 f 或 /"
       }
     case .paste:
-      statusMessage = "粘贴筛选请先按 f 或 /"
+      feedback = "粘贴筛选请先按 f 或 /"
     case .help:
       finishRangeSelection(commit: true, announce: false)
       phase = .help
@@ -432,7 +451,7 @@ struct PickerSession {
       phase = .browse
     case .move(let offset) where offset == 1:
       phase = .browse
-      state.moveSelection(by: offset)
+      moveSelection(by: offset)
     case .move, .positionViewport, .cycleFocus, .confirmExit, .cancelExit, .help, .inputIdle:
       return .stay(redraw: false)
     case .moveHorizontal(let offset):
@@ -497,6 +516,8 @@ struct PickerSession {
     _ event: PickerEvent,
     confirmation: PickerConfirmation
   ) -> PickerDecision {
+    let requestedStart: Int
+    var listRows = viewportListRows ?? 1
     switch event {
     case .confirmExit:
       guard let plan = availableConfirmationPlan() else {
@@ -516,8 +537,15 @@ struct PickerSession {
       updated.isDirectExecutionArmed = true
       phase = .confirming(updated)
       return .stay(redraw: false)
-    case .move, .positionViewport:
-      return .stay(redraw: false)
+    case .positionViewport(let start, let rows):
+      requestedStart = start
+      listRows = rows
+    case .move(let offset):
+      requestedStart = confirmation.firstVisibleIndex + offset
+    case .first: requestedStart = 0
+    case .last: requestedStart = confirmation.plan.applications.count
+    case .text("j"): requestedStart = confirmation.firstVisibleIndex + 1
+    case .text("k"): requestedStart = confirmation.firstVisibleIndex - 1
     case .enter, .escape, .backspace, .cancelExit, .text(" "), .text("n"), .text("N"),
       .text("q"):
       phase = .browse
@@ -525,6 +553,13 @@ struct PickerSession {
     default:
       return .stay(redraw: false)
     }
+    let lastStart = max(0, confirmation.plan.applications.count - max(1, listRows))
+    let first = min(max(0, requestedStart), lastStart)
+    guard first != confirmation.firstVisibleIndex else { return .stay(redraw: false) }
+    var updated = confirmation
+    updated.firstVisibleIndex = first
+    phase = .confirming(updated)
+    return .stay(redraw: true)
   }
 
   private mutating func handleHelp(_ event: PickerEvent) -> PickerDecision {
@@ -600,11 +635,13 @@ struct PickerSession {
     let targetStartIndex = min(max(0, requestedStartIndex), maxStartIndex)
     let targetSelectedIndex = min(visibleCount - 1, targetStartIndex + selectedRow)
     viewportStartIndex = targetStartIndex
-    state.moveSelection(by: targetSelectedIndex - state.selectedIndex)
+    moveSelection(by: targetSelectedIndex - state.selectedIndex)
   }
 
   private mutating func moveSelection(by offset: Int) {
+    let previousIndex = state.selectedIndex
     state.moveSelection(by: offset)
+    if marks == .expired, state.selectedIndex != previousIndex { marks = .none }
     updateRangeSelection()
   }
 
@@ -614,12 +651,12 @@ struct PickerSession {
       return
     }
     guard let application = state.selectedApplication else {
-      statusMessage = state.query.isEmpty ? "没有可范围标记的应用" : "当前筛选没有匹配"
+      feedback = state.query.isEmpty ? "没有可范围标记的应用" : "当前筛选没有匹配"
       return
     }
     rangeSelection = PickerRangeSelection(
       anchorIdentity: application.id,
-      baselineMarkedIdentities: markedApplicationIdentities
+      baselineMarks: marks
     )
     updateRangeSelection()
   }
@@ -639,12 +676,12 @@ struct PickerSession {
     let lowerBound = min(anchorIndex, currentIndex)
     let upperBound = max(anchorIndex, currentIndex)
     let rangeIdentities = visibleIdentities[lowerBound...upperBound]
-    var updated = rangeSelection.baselineMarkedIdentities
+    var updated = rangeSelection.baselineMarks.identities
     for identity in rangeIdentities where !updated.contains(identity) {
       updated.append(identity)
     }
-    markedApplicationIdentities = updated
-    statusMessage =
+    marks = PickerMarks(updated)
+    feedback =
       "范围选择 \(rangeIdentities.count) 项 · v/Space 完成 · Esc 撤销"
   }
 
@@ -656,12 +693,12 @@ struct PickerSession {
       return
     }
     if !commit {
-      markedApplicationIdentities = rangeSelection.baselineMarkedIdentities
+      marks = rangeSelection.baselineMarks
     }
     self.rangeSelection = nil
     applyLatestApplicationsAfterRangeSelection()
     if announce {
-      statusMessage = commit ? "范围标记已保留" : "已撤销范围标记"
+      feedback = commit ? "范围标记已保留" : "已撤销范围标记"
     }
   }
 
@@ -687,10 +724,14 @@ struct PickerSession {
   private mutating func markAllVisibleApplications() {
     finishRangeSelection(commit: true, announce: false)
     let visibleIdentities = state.visibleApplications.map(\.id)
-    for identity in visibleIdentities where !markedApplicationIdentities.contains(identity) {
-      markedApplicationIdentities.append(identity)
+    if !visibleIdentities.isEmpty {
+      var updated = markedApplicationIdentities
+      for identity in visibleIdentities where !updated.contains(identity) {
+        updated.append(identity)
+      }
+      marks = PickerMarks(updated)
     }
-    statusMessage = "已标记全部 \(visibleIdentities.count) 个可见应用"
+    feedback = "已标记全部 \(visibleIdentities.count) 个可见应用"
   }
 
   private mutating func invertVisibleApplicationMarks() {
@@ -700,15 +741,15 @@ struct PickerSession {
     let previouslyMarked = Set(markedApplicationIdentities)
     let retained = markedApplicationIdentities.filter { !visibleIdentitySet.contains($0) }
     let inverted = visibleIdentities.filter { !previouslyMarked.contains($0) }
-    markedApplicationIdentities = retained + inverted
-    statusMessage = "已反选 \(visibleIdentities.count) 个可见应用"
+    if !visibleIdentities.isEmpty { marks = PickerMarks(retained + inverted) }
+    feedback = "已反选 \(visibleIdentities.count) 个可见应用"
   }
 
   private mutating func clearApplicationMarks() {
     finishRangeSelection(commit: true, announce: false)
     let count = markedApplicationIdentities.count
-    markedApplicationIdentities.removeAll()
-    statusMessage = count == 0 ? "没有已标记的应用" : "已清空 \(count) 个标记"
+    marks = .none
+    feedback = count == 0 ? "标记已清空，可操作当前行" : "已清空 \(count) 个标记"
   }
 
   private mutating func togglePause() {
@@ -730,48 +771,51 @@ struct PickerSession {
     guard retainedIdentities != markedApplicationIdentities else {
       return false
     }
-    markedApplicationIdentities = retainedIdentities
+    let removed = markedApplicationIdentities.count - retainedIdentities.count
+    marks = retainedIdentities.isEmpty ? .expired : .selected(retainedIdentities)
+    feedback =
+      retainedIdentities.isEmpty ? nil : "\(removed) 个标记已退出，剩余 \(retainedIdentities.count) 个"
     return true
   }
 
   private mutating func toggleMark() {
     guard let application = state.selectedApplication else {
-      statusMessage = state.query.isEmpty ? "没有可标记的应用" : "当前筛选没有匹配"
+      feedback = state.query.isEmpty ? "没有可标记的应用" : "当前筛选没有匹配"
       return
     }
 
-    if let index = markedApplicationIdentities.firstIndex(of: application.id) {
-      markedApplicationIdentities.remove(at: index)
-      statusMessage = "已取消标记 “\(TerminalText.sanitize(application.name))”"
+    var updated = markedApplicationIdentities
+    if let index = updated.firstIndex(of: application.id) {
+      updated.remove(at: index)
+      feedback = "已取消标记 “\(TerminalText.sanitize(application.name))”"
     } else {
-      markedApplicationIdentities.append(application.id)
-      statusMessage = "已标记 “\(TerminalText.sanitize(application.name))”"
+      updated.append(application.id)
+      feedback = "已标记 “\(TerminalText.sanitize(application.name))”"
     }
+    marks = PickerMarks(updated)
   }
 
   private mutating func requestExit(_ action: ApplicationExitAction) -> PickerDecision {
-    let hadMarkedApplications = !markedApplicationIdentities.isEmpty
     finishRangeSelection(commit: true, announce: false)
-    if hadMarkedApplications, markedApplicationIdentities.isEmpty {
-      statusMessage = "已标记的应用均已退出"
-      return .stay(redraw: true)
-    }
     let applications: [ApplicationCandidate]
-    if markedApplicationIdentities.isEmpty {
+    switch marks {
+    case .expired:
+      return .stay(redraw: true)
+    case .none:
       guard let application = state.selectedApplication else {
-        statusMessage = state.query.isEmpty ? "没有可操作的应用" : "当前筛选没有匹配"
+        feedback = state.query.isEmpty ? "没有可操作的应用" : "当前筛选没有匹配"
         return .stay(redraw: true)
       }
       applications = [
         latestApplications.first(where: { $0.id == application.id }) ?? application
       ]
-    } else {
-      applications = markedApplicationIdentities.compactMap { identity in
+    case .selected(let identities):
+      applications = identities.compactMap { identity in
         latestApplications.first(where: { $0.id == identity })
           ?? state.applications.first(where: { $0.id == identity })
       }
       guard !applications.isEmpty else {
-        statusMessage = "已标记的应用均已退出"
+        marks = .expired
         return .stay(redraw: true)
       }
     }

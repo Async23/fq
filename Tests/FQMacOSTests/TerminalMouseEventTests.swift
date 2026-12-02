@@ -185,6 +185,65 @@ final class TerminalMouseEventTests: XCTestCase {
     )
     XCTAssertEqual(moveToSecond, .move(1))
   }
+
+  func testFilterClicksApplyRestoreAndClearAtTheDisplayedLabels() throws {
+    let apps = [mouseCandidate(pid: 1, name: "Safari"), mouseCandidate(pid: 2, name: "Preview")]
+    for dimensions in [
+      TerminalDimensions(rows: 16, columns: 100), TerminalDimensions(rows: 5, columns: 80),
+    ] {
+      for (label, expected) in [
+        ("↵ 应用", PickerEvent.enter), ("esc 还原", .escape), ("^U 清空", .clear),
+      ] {
+        var session = PickerSession(
+          applications: apps, initialQuery: "Safari", defaultAction: .quit)
+        _ = session.handle(.text("f"))
+        _ = session.handle(.clear)
+        _ = session.handle(.text("Preview"))
+        let output = TerminalPickerRenderer.render(
+          session: session, dimensions: dimensions, colorEnabled: false, clearScreen: false)
+        let lines = output.components(separatedBy: "\r\n")
+        let index = try XCTUnwrap(lines.lastIndex(where: { $0.contains(label) }))
+        let range = try XCTUnwrap(lines[index].range(of: label))
+        let column = TerminalText.displayWidth(String(lines[index][..<range.upperBound]))
+        var mouse = TerminalMouseInteraction()
+        let event = try XCTUnwrap(
+          mouse.event(
+            for: TerminalMouseEvent(action: .leftPress, column: column, row: index + 1),
+            session: session, dimensions: dimensions))
+        XCTAssertEqual(event, expected)
+        _ = session.handle(event)
+        switch expected {
+        case .enter:
+          XCTAssertEqual(session.phase, .browse)
+          XCTAssertEqual(session.state.query, "Preview")
+        case .escape:
+          XCTAssertEqual(session.phase, .browse)
+          XCTAssertEqual(session.state.query, "Safari")
+        default:
+          XCTAssertEqual(session.filterCursorOffset, 0)
+          XCTAssertEqual(session.state.query, "")
+        }
+      }
+    }
+  }
+
+  func testWheelScrollsOnlyTheConfirmationList() throws {
+    let apps = (1...12).map { mouseCandidate(pid: Int32($0), name: "App \($0)") }
+    var session = PickerSession(applications: apps, initialQuery: "", defaultAction: .forceQuit)
+    let dimensions = TerminalDimensions(rows: 6, columns: 80)
+    session.synchronizeViewport(listRows: 2)
+    _ = session.handle(.text("a"))
+    _ = session.handle(.enter)
+    var mouse = TerminalMouseInteraction()
+    let event = try XCTUnwrap(
+      mouse.event(
+        for: TerminalMouseEvent(action: .scrollDown, column: 8, row: 4), session: session,
+        dimensions: dimensions))
+    _ = session.handle(event)
+    XCTAssertEqual(session.visibleApplicationRange(listRows: 2), 3..<5)
+    XCTAssertEqual(session.state.selectedIndex, 0)
+    XCTAssertEqual(session.confirmationPlan?.applications, apps)
+  }
 }
 
 private func mouseCandidate(pid: Int32, name: String) -> ApplicationCandidate {

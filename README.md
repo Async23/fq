@@ -58,9 +58,9 @@ fq --json code             # output matching apps as JSON
 
 - **Vim-style browsing**: `j` / `k` (`↓` / `↑`) moves selection; `h` / `l` (`←` / `→`) cycles sort modes (Smart, Name, PID, State); `r` reverses sort order; `u` pauses/resumes live UI updates.
 - **Multi-select & visual range**: `Space` toggles `✓` on the current app; `v` starts visual range selection (`j` / `k` to expand, `v` or `Space` to commit, `Esc` to cancel); `a` selects all visible matches, `i` inverts visible selection, and `x` clears marks.
-- **Scoped filter mode**: `f` or `/` enters `btop`-style single-line filtering across app name, Bundle ID, and PID (bracketed paste is inserted atomically with newlines collapsed; stray typing in browse mode never triggers accidental actions).
+- **Scoped filter mode**: `f` or `/` edits a filter across app name, Bundle ID, and PID. Click the footer to apply, restore, or clear it. Bracketed paste inserts a single line and is ignored as a command in browse mode.
 - **Full mouse & scrollbar support**: wheel scrolls the viewport, clicking focuses a row and clicking again toggles `✓`, overflow lists render a clickable/draggable scrollbar, and header/footer controls are clickable.
-- **In-place safe confirmation**: `Enter` triggers the default action (`K` for Force Quit, `t` for graceful Quit) while keeping the full list and `✓` marks in view—only `y` executes (`n`, `Esc`, `Enter`, or `Space` returns safely). Batch actions process the frontmost app **last** so quitting the host terminal never aborts remaining targets mid-batch.
+- **Review before quitting**: `Enter` opens the default action (`K` for Force Quit, `t` for graceful Quit). The confirmation lists every target, including marks outside the current filter. Scroll to review the names. A `✓` marks an available target and `×` marks one that has exited. Press or click `y` to execute, or press `n`, `Esc`, `Enter`, or `Space` to return. If all marks disappear before you open confirmation, select a target again. Batch actions process the frontmost app **last**.
 - **Clean terminal & signal lifecycle**: `Ctrl-Z` / `SIGTSTP`, `fg` resume, and `SIGINT` / `SIGTERM` / `SIGHUP` / `SIGQUIT` restore mouse mode, cursor visibility, and alternate screen state cleanly.
 
 Run `fq --help` for all CLI flags.

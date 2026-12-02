@@ -351,7 +351,58 @@ final class PickerSessionTests: XCTestCase {
     XCTAssertEqual(session.handle(.text("K")), .stay(redraw: true))
     XCTAssertEqual(session.phase, .browse)
     XCTAssertNil(session.confirmationPlan)
-    XCTAssertEqual(session.statusMessage, "已标记的应用均已退出")
+    XCTAssertEqual(session.statusMessage, "已标记的应用均已退出，请重新选择")
+  }
+
+  func testLosingAllMarksBlocksEveryExitActionUntilTheUserChoosesAgain() {
+    var session = makeSession(defaultAction: .forceQuit)
+    _ = session.handle(.text(" "))
+    _ = session.replaceApplications(Array(applications.dropFirst()))
+    XCTAssertEqual(session.state.selectedApplication, applications[1])
+    XCTAssertEqual(session.statusMessage, "已标记的应用均已退出，请重新选择")
+
+    for event in [PickerEvent.enter, .text("t"), .text("K"), .text("u"), .enter] {
+      _ = session.handle(event)
+      XCTAssertEqual(session.phase, .browse)
+      XCTAssertTrue(session.markedApplicationIdentities.isEmpty)
+    }
+    var cleared = session
+    _ = cleared.handle(.text("x"))
+    _ = cleared.handle(.enter)
+    XCTAssertEqual(cleared.confirmationPlan?.applications, [applications[1]])
+
+    var marked = session
+    _ = marked.handle(.text(" "))
+    _ = marked.handle(.enter)
+    XCTAssertEqual(marked.confirmationPlan?.applications, [applications[1]])
+
+    _ = session.handle(.text("v"))
+    _ = session.handle(.escape)
+    _ = session.handle(.enter)
+    XCTAssertEqual(session.phase, .browse)
+    _ = session.handle(.move(1))
+    _ = session.handle(.enter)
+    XCTAssertEqual(session.confirmationPlan?.applications, [applications[2]])
+  }
+
+  func testReadOnlyConfirmationScrollSurvivesRefreshAndRestoresBrowsePosition() {
+    var session = makeSession(defaultAction: .forceQuit)
+    session.synchronizeViewport(listRows: 1)
+    _ = session.handle(.last)
+    _ = session.handle(.text("a"))
+    _ = session.handle(.enter)
+    let fullPlan = session.confirmationPlan
+    XCTAssertEqual(session.visibleApplicationRange(listRows: 1), 0..<1)
+    _ = session.handle(.text("j"))
+    _ = session.replaceApplications(Array(applications.dropFirst()))
+    XCTAssertEqual(session.visibleApplicationRange(listRows: 1), 1..<2)
+    _ = session.handle(.last)
+    XCTAssertEqual(session.visibleApplicationRange(listRows: 1), 2..<3)
+    _ = session.handle(.text(" "))
+    XCTAssertEqual(session.phase, .browse)
+    XCTAssertEqual(session.state.selectedApplication, applications[2])
+    XCTAssertEqual(session.visibleApplicationRange(listRows: 1), 1..<2)
+    XCTAssertEqual(fullPlan?.applications, applications)
   }
 
   func testDefaultAndQuitActionsAlsoUseTheMarkedBatch() {

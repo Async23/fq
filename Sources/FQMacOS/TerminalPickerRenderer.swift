@@ -4,6 +4,13 @@ import Foundation
 struct TerminalDimensions: Equatable {
   let rows: Int
   let columns: Int
+
+  func listRows(in session: PickerSession) -> Int {
+    if rows < 6 || columns - 1 < 20 {
+      return session.confirmationPlan == nil ? 1 : max(1, rows - 3)
+    }
+    return max(1, rows - 4)
+  }
 }
 
 enum PickerMouseTarget: Equatable {
@@ -13,6 +20,23 @@ enum PickerMouseTarget: Equatable {
 }
 
 enum TerminalPickerRenderer {
+  private struct CommandBar {
+    let items: [(String, PickerEvent?)]
+    var separator = " │ "
+
+    var text: String { items.map(\.0).joined(separator: separator) }
+
+    func target(column: Int, startingAt firstColumn: Int = 1) -> PickerMouseTarget? {
+      var start = firstColumn
+      for (label, event) in items {
+        let end = start + TerminalText.displayWidth(label)
+        if (start..<end).contains(column) { return event.map(PickerMouseTarget.command) }
+        start = end + TerminalText.displayWidth(separator)
+      }
+      return nil
+    }
+  }
+
   private struct CompactHelpLayout {
     let lines: [String]
     let returnLabel: String
@@ -55,16 +79,9 @@ enum TerminalPickerRenderer {
 
     let lines: [String]
     switch session.phase {
-    case .browse, .filtering:
+    case .browse, .filtering, .confirming:
       lines = pickerLines(
         session: session, height: height, width: width, colorEnabled: colorEnabled)
-    case .confirming:
-      lines = confirmationLines(
-        session: session,
-        height: height,
-        width: width,
-        colorEnabled: colorEnabled
-      )
     case .help:
       lines = helpLines(
         session: session,
@@ -116,7 +133,8 @@ enum TerminalPickerRenderer {
         row: row
       )
     case .filtering:
-      return nil
+      return filteringMouseTarget(
+        session: session, height: height, width: width, column: column, row: row)
     }
   }
 
@@ -125,9 +143,9 @@ enum TerminalPickerRenderer {
     dimensions: TerminalDimensions,
     row: Int
   ) -> PickerMouseTarget? {
-    guard case .browse = session.phase else {
-      return nil
-    }
+    guard session.phase == .browse || session.confirmationPlan != nil,
+      dimensions.rows >= 6, dimensions.columns - 1 >= 20
+    else { return nil }
     let height = max(1, dimensions.rows)
     guard let scrollbar = listScrollbarLayout(session: session, height: height) else {
       return nil
@@ -160,7 +178,7 @@ enum TerminalPickerRenderer {
     }
 
     if row == 1 {
-      let line = topBorder(session: session, width: width)
+      let line = topBorder(session: session, width: width, listRows: height - 4)
       let pauseAction = session.isPaused ? "u 继续" : "u 暂停"
       let reverse = session.state.isSortReversed ? "r 反向:开" : "r 反向:关"
       return commandMouseTarget(
@@ -220,6 +238,7 @@ enum TerminalPickerRenderer {
           ("/x", .text("x")),
           ("esc 撤销", .escape),
           ("↵ 操作", .enter),
+          ("↵ 确认", .enter),
           ("t 退出", .text("t")),
           ("K 强退", .text("K")),
           ("f 筛选", .text("f")),
@@ -312,6 +331,11 @@ enum TerminalPickerRenderer {
         column: column,
         line: line,
         mappings: [
+          ("f 筛选", .text("f")),
+          ("f", .text("f")),
+          ("↵ 确认", .enter),
+          ("? 帮助", .help),
+          ("?", .help),
           ("Space", .text(" ")),
           ("↵", .enter),
           ("q", .text("q")),
@@ -423,31 +447,39 @@ enum TerminalPickerRenderer {
     column: Int,
     row: Int
   ) -> PickerMouseTarget? {
-    let line: String
     if height < 6 || width < 20 {
-      let values = compactValues(session: session, height: height, width: width)
-      guard values.indices.contains(row - 1) else {
-        return nil
-      }
-      line = TerminalText.padded(values[row - 1], to: width)
-    } else {
-      guard row == height else {
-        return nil
-      }
-      line = bottomBorder(session: session, width: width)
+      guard row == height else { return nil }
+      let commands = confirmationCommands(
+        session: session, width: height == 1 ? min(width, 3) : width)
+      let first = height == 1 ? width - TerminalText.displayWidth(commands.text) + 1 : 1
+      return commands.target(column: column, startingAt: first)
     }
-    var mappings: [(String, PickerEvent)] = [
-      ("n/Esc 返回", .cancelExit),
-      ("n 返回", .cancelExit),
-      ("/n", .cancelExit),
-      ("n", .cancelExit),
-      ("返回", .cancelExit),
-    ]
-    if session.isConfirmationTargetAvailable {
-      mappings.insert(("y 执行", .confirmExit), at: 0)
-      mappings.insert(("y/", .confirmExit), at: 1)
+    if row == height {
+      return commandFooter(session: session, width: width).commands.target(
+        column: column, startingAt: 4)
     }
-    return commandMouseTarget(column: column, line: line, mappings: mappings)
+    return scrollbarMouseTarget(
+      session: session, height: height, width: width, column: column, row: row)
+  }
+
+  private static func filteringMouseTarget(
+    session: PickerSession, height: Int, width: Int, column: Int, row: Int
+  ) -> PickerMouseTarget? {
+    if height < 6 || width < 20 {
+      if height >= 2, row == min(3, height) {
+        return filterCommands(width: width).target(column: column)
+      }
+      return row == 1 ? nil : .command(.escape)
+    }
+    if row == height {
+      return commandFooter(session: session, width: width).commands.target(
+        column: column, startingAt: 4)
+    }
+    if row == 2 {
+      let bar = filterStatusCommands(session: session, width: width - 2)
+      return bar.target(column: column, startingAt: width - TerminalText.displayWidth(bar.text))
+    }
+    return .command(.escape)
   }
 
   private static func contains(
@@ -483,7 +515,7 @@ enum TerminalPickerRenderer {
     session: PickerSession,
     height: Int
   ) -> ListScrollbarLayout? {
-    let visibleCount = session.state.visibleApplications.count
+    let visibleCount = session.displayedApplications.count
     let listRows = max(0, height - 4)
     guard listRows >= 2, visibleCount > listRows else {
       return nil
@@ -516,15 +548,18 @@ enum TerminalPickerRenderer {
         session: session, height: height, width: width, colorEnabled: colorEnabled)
     }
 
-    let visible = session.state.visibleApplications
-    let selectedIndex = min(session.state.selectedIndex, max(0, visible.count - 1))
+    let visible = session.displayedApplications
+    let availableTargets = session.confirmationPlan.map { _ in
+      Set(session.confirmationAvailableApplications.map(\.id))
+    }
+    let selectedIndex = availableTargets == nil ? session.state.selectedIndex : nil
     let visibleRange = visibleApplicationRange(session: session, height: height)
     let scrollbar = listScrollbarLayout(session: session, height: height)
     let scrollbarWidth = scrollbar == nil ? 0 : 1
 
     var lines = [
       styled(
-        topBorder(session: session, width: width),
+        topBorder(session: session, width: width, listRows: height - 4),
         as: .border,
         colorEnabled: colorEnabled
       ),
@@ -561,13 +596,14 @@ enum TerminalPickerRenderer {
     } else if !visibleRange.isEmpty {
       for (offset, index) in visibleRange.enumerated() {
         let scrollbarCell = scrollbar?.cell(forListOffset: offset) ?? ""
+        let available = availableTargets?.contains(visible[index].id)
         lines.append(
           framed(
             tableLine(
               application: visible[index],
               selected: index == selectedIndex,
-              marked: session.isMarked(visible[index])
-                || session.isConfirmationTarget(visible[index]),
+              marked: available ?? session.isMarked(visible[index]),
+              unavailable: available == false,
               innerWidth: width - 2 - TerminalText.displayWidth(scrollbarCell)
             ) + scrollbarCell,
             width: width,
@@ -606,60 +642,69 @@ enum TerminalPickerRenderer {
       let value = values.indices.contains(index) ? values[index] : ""
       return styled(
         TerminalText.padded(value, to: width),
-        as: index == 1 ? .selected : .normal,
+        as: index == 1 && session.phase == .browse ? .selected : .normal,
         colorEnabled: colorEnabled
       )
     }
   }
 
   private static func compactValues(session: PickerSession, height: Int, width: Int) -> [String] {
-    if case .confirming = session.phase {
-      let action = session.confirmationPlan?.action == .quit ? "正常退出" : "强制退出"
-      let total = session.confirmationPlan?.applications.count ?? 0
-      let commandCandidates =
-        session.isConfirmationTargetAvailable
-        ? ["y 执行 · n 返回", "y/n", "n"]
-        : ["n/Esc 返回", "n 返回", "n"]
-      let command =
-        commandCandidates.first(where: { TerminalText.displayWidth($0) <= width })
-        ?? "n"
-      let title = "确认 · \(action) · \(total) 个"
-      if height <= 1 {
-        return [command]
+    if let plan = session.confirmationPlan {
+      let commands = confirmationCommands(
+        session: session, width: height == 1 ? min(width, 3) : width
+      ).text
+      let range = session.visibleApplicationRange(listRows: max(1, height - 3))
+      let available = Set(session.confirmationAvailableApplications.map(\.id))
+      let targets = plan.applications[range].map { app in
+        let marker = available.contains(app.id) ? "✓" : "×"
+        return "\(marker) \(TerminalText.sanitize(app.name)) · \(app.processIdentifier)"
       }
-      if height == 2 {
-        return [title, command]
+      let action = plan.action == .forceQuit ? "强退" : "退出"
+      let firstTarget = targets[0]
+      let summary = "\(firstTarget) · \(action)"
+      if height == 1 {
+        let remaining = width - TerminalText.displayWidth(commands)
+        return [
+          TerminalText.padded(summary, to: max(0, remaining - 1)) + (remaining > 0 ? " " : "")
+            + commands
+        ]
       }
-      return [title, confirmationWarning(session: session), command]
+      if height == 2 { return [summary, commands] }
+      let total = plan.applications.count
+      let progress =
+        range.count < total
+        ? "\(range.lowerBound + 1)–\(range.upperBound)/\(total) ↑↓" : "×\(total)"
+      var lines = ["确认\(plan.action == .forceQuit ? "强制退出" : "正常退出") \(progress)"] + targets
+      if height >= 4 { lines.append(confirmationWarning(session: session)) }
+      lines += Array(repeating: "", count: height - lines.count - 1)
+      return lines + [commands]
     }
     let visible = session.state.visibleApplications
     let application = session.state.selectedApplication
+    let current =
+      application.map {
+        let marker = session.isMarked($0) ? ">✓" : "> "
+        return "\(marker) \(TerminalText.sanitize($0.name)) · \($0.processIdentifier)"
+      } ?? "没有匹配"
+    if let cursor = session.filterCursorOffset {
+      let editor = filterEditor(query: session.state.query, cursorOffset: cursor, width: width)
+      let commands = filterCommands(width: width).text
+      if height == 1 { return [editor] }
+      return height == 2 ? [editor, commands] : [editor, current, commands]
+    }
     let action = session.defaultAction == .forceQuit ? "强退" : "退出"
     let sort = sortLabel(session.state.sortOrder)
     let refresh = session.isPaused ? "已暂停" : "实时"
-    return [
-      "fq · \(action) · \(sort) · \(refresh)",
-      application.map {
-        let marker = session.isMarked($0) || session.isConfirmationTarget($0) ? ">✓" : "> "
-        return "\(marker) \(TerminalText.sanitize($0.name)) · \($0.processIdentifier)"
-      }
-        ?? "没有匹配",
-      "\(visible.isEmpty ? 0 : session.state.selectedIndex + 1)/\(visible.count) · hjkl · Space · ↵ · q",
+    let location = "\(visible.isEmpty ? 0 : session.state.selectedIndex + 1)/\(visible.count)"
+    let hints = [
+      "f 筛选 · ↵ 确认 · ? 帮助 · q · Space 标记 · \(location)",
+      "f 筛选 · ↵ 确认 · ? 帮助 · q",
+      "f · ↵ · ? · q",
     ]
-  }
-
-  private static func confirmationLines(
-    session: PickerSession,
-    height: Int,
-    width: Int,
-    colorEnabled: Bool
-  ) -> [String] {
-    pickerLines(
-      session: session,
-      height: height,
-      width: width,
-      colorEnabled: colorEnabled
-    )
+    return [
+      session.statusMessage ?? "fq · \(action) · \(sort) · \(refresh)", current,
+      hints.first(where: { TerminalText.displayWidth($0) <= width }) ?? "f ↵ ? q",
+    ]
   }
 
   private static func helpLines(
@@ -715,7 +760,7 @@ enum TerminalPickerRenderer {
       ("操作", .accent),
       ("Enter  \(defaultAction) · t  正常退出 · K  强制退出", .normal),
       ("有标记时对整组执行；没有标记时只操作当前行。", .normal),
-      ("确认时保留列表上下文；y 执行，n/Esc/Enter/Space 返回。", .warning),
+      ("确认名单可用 ↑↓ 翻阅；y 执行，n/Esc/Enter/Space 返回。", .warning),
       ("F1、? 或 H  帮助 · q/Esc/Ctrl-C  取消 · Ctrl-Z  挂起，fg 返回", .normal),
     ]
     let condensed: [(String, ContentStyle)] = [
@@ -895,17 +940,21 @@ enum TerminalPickerRenderer {
       : "应用可以拒绝或显示保存提示"
   }
 
-  private static func topBorder(session: PickerSession, width: Int) -> String {
+  private static func topBorder(session: PickerSession, width: Int, listRows: Int) -> String {
     let leading = width >= 10 ? "─ fq " : "─"
     if let plan = session.confirmationPlan {
       let action = plan.action == .forceQuit ? "强制退出" : "正常退出"
       let count = plan.applications.count
-      let candidates = [
+      var candidates = [
         " 确认\(action) ×\(count) ─",
+        " \(plan.action == .forceQuit ? "强退" : "退出") ×\(count) ─",
         " 确认 ×\(count) ─",
         " 确认 ─",
         "─",
       ]
+      if count > listRows {
+        candidates.insert(" ↑↓ 翻阅 │ 确认\(action) ×\(count) ─", at: 0)
+      }
       let trailing =
         candidates.first(where: {
           TerminalText.displayWidth(leading) + TerminalText.displayWidth($0) <= width - 2
@@ -926,10 +975,9 @@ enum TerminalPickerRenderer {
     let refresh = session.isRangeSelecting ? "范围选择" : (session.isPaused ? "已暂停" : "实时")
     let candidates = [
       " f 筛选 │ \(pauseAction) │ \(reverse) │ ‹ \(sort) › │ \(refresh) │ \(action) ─",
-      " \(pauseAction) │ \(reverse) │ ‹ \(sort) › │ \(refresh) │ \(action) ─",
-      " \(pauseAction) │ ‹ \(sort) › │ \(refresh) │ \(action) ─",
-      " \(pauseAction) │ \(refresh) │ \(action) ─",
-      " \(refresh) │ \(action) ─",
+      " f 筛选 │ \(pauseAction) │ ‹ \(sort) › │ \(refresh) │ \(action) ─",
+      " f 筛选 │ \(refresh) │ \(action) ─",
+      " f 筛选 │ \(action) ─",
       " \(action) ─",
       "─",
     ]
@@ -959,32 +1007,79 @@ enum TerminalPickerRenderer {
     }
   }
 
-  private static func bottomBorder(session: PickerSession, width: Int) -> String {
-    let visible = session.state.visibleApplications
-    let location = "\(visible.isEmpty ? 0 : session.state.selectedIndex + 1)/\(visible.count)"
-    let actions: [String]
-    if case .confirming = session.phase {
-      actions =
-        session.isConfirmationTargetAvailable
-        ? [
-          "─ y 执行 │ n/Esc 返回 ",
-          "─ y 执行 │ n 返回 ",
-          "─ y │ n ",
-          "─ ",
-        ]
-        : [
-          "─ 目标已退出 │ n/Esc 返回 ",
-          "─ n 返回 ",
-          "─ ",
-        ]
-    } else if case .filtering = session.phase {
-      actions = [
-        "─ 输入筛选 │ ←→ 光标 │ ↵ 应用 │ esc 还原 │ ^U 清空 ",
-        "─ 输入 │ ←→ 光标 │ ↵ 应用 │ esc 返回 ",
-        "─ ↵ 应用 │ esc ",
-        "─ ",
+  private static func confirmationCommands(session: PickerSession, width: Int) -> CommandBar {
+    let back = CommandBar(items: [("n", .cancelExit)])
+    let fullBack = ("n/Esc 返回", PickerEvent.cancelExit)
+    let shortBack = ("n 返回", PickerEvent.cancelExit)
+    let choices: [CommandBar]
+    if session.isConfirmationTargetAvailable {
+      choices = [
+        CommandBar(items: [("y 执行", .confirmExit), fullBack]),
+        CommandBar(items: [("y 执行", .confirmExit), shortBack]),
+        CommandBar(items: [("y", .confirmExit), ("n", .cancelExit)]),
+        CommandBar(items: [("y", .confirmExit), ("n", .cancelExit)], separator: "/"),
       ]
-    } else if session.isRangeSelecting {
+    } else {
+      choices = [CommandBar(items: [fullBack]), CommandBar(items: [shortBack])]
+    }
+    return choices.first { TerminalText.displayWidth($0.text) <= width } ?? back
+  }
+
+  private static func commandFooter(session: PickerSession, width: Int) -> (
+    text: String, commands: CommandBar
+  ) {
+    let trailing: String
+    let commands: CommandBar
+    if let plan = session.confirmationPlan {
+      let counts =
+        " \(session.confirmationAvailableApplications.count)/\(plan.applications.count) 可用 ─"
+      trailing = TerminalText.displayWidth(counts) + 8 <= width ? counts : "─"
+      commands = confirmationCommands(
+        session: session, width: width - 5 - TerminalText.displayWidth(trailing))
+    } else {
+      trailing = footerLocation(session: session)
+      commands = filterCommands(width: width - 5 - TerminalText.displayWidth(trailing))
+    }
+    let text = horizontalBorder(
+      start: "└", end: "┘", leading: "─ " + commands.text + " ", trailing: trailing, width: width)
+    return (text, commands)
+  }
+
+  private static func filterCommands(width: Int) -> CommandBar {
+    let apply = ("↵ 应用", PickerEvent.enter)
+    let cancel = ("esc 还原", PickerEvent.escape)
+    let clear = ("^U 清空", PickerEvent.clear)
+    let choices = [
+      CommandBar(items: [("输入筛选", nil), ("←→ 光标", nil), apply, cancel, clear]),
+      CommandBar(items: [apply, cancel, clear]),
+      CommandBar(items: [apply, cancel]),
+      CommandBar(items: [("↵", .enter), ("esc", .escape)], separator: "/"),
+      CommandBar(items: [("↵", .enter)]),
+    ]
+    return choices.first { TerminalText.displayWidth($0.text) <= width } ?? CommandBar(items: [])
+  }
+
+  private static func filterStatusCommands(session: PickerSession, width: Int) -> CommandBar {
+    let actions: [(String, PickerEvent?)] = [("↵ 应用", .enter), ("esc 还原", .escape)]
+    let full = CommandBar(
+      items: (session.isPaused ? [("已暂停", nil)] : []) + actions, separator: " · ")
+    return TerminalText.displayWidth(full.text) <= width / 2 ? full : CommandBar(items: [])
+  }
+
+  private static func footerLocation(session: PickerSession) -> String {
+    let count = session.state.visibleApplications.count
+    let location = "\(count == 0 ? 0 : session.state.selectedIndex + 1)/\(count)"
+    let marked = session.markedApplicationIdentities.count
+    return marked == 0 ? " \(location) ─" : " 已选 \(marked) · \(location) ─"
+  }
+
+  private static func bottomBorder(session: PickerSession, width: Int) -> String {
+    if session.confirmationPlan != nil || session.filterCursorOffset != nil {
+      return commandFooter(session: session, width: width).text
+    }
+    let trailing = footerLocation(session: session)
+    let actions: [String]
+    if session.isRangeSelecting {
       actions = [
         "─ 范围选择 │ jk 扩展 │ v/Space 完成 │ esc 撤销 │ ↵/t/K 操作 ",
         "─ jk 扩展 │ v 完成 │ esc 撤销 │ ↵/t/K ",
@@ -995,33 +1090,13 @@ enum TerminalPickerRenderer {
       actions = [
         "─ jk 移动 │ Space 标记 │ v 范围 │ a 全选 │ i 反选 │ x 清空 │ ↵ 操作 │ t 退出 │ K 强退 │ f 筛选 │ ? 帮助 │ q 关闭 ",
         "─ jk │ Space 标记 │ v 范围 │ a/i/x │ ↵/t/K │ ? │ q ",
-        "─ jk │ Space │ v │ a/i/x │ t/K │ q ",
-        "─ jk │ Space │ q ",
+        "─ jk │ Space │ ↵ 确认 │ ? 帮助 │ q ",
+        "─ ↵ 确认 │ ? 帮助 │ q ",
+        "─ ↵ │ ? │ q ",
         "─ ",
       ]
     }
 
-    if case .confirming = session.phase {
-      let total = session.confirmationPlan?.applications.count ?? 0
-      let available = session.confirmationAvailableApplications.count
-      let trailing = " \(available)/\(total) 可用 ─"
-      let leading =
-        actions.first(where: {
-          TerminalText.displayWidth($0) + TerminalText.displayWidth(trailing) <= width - 2
-        }) ?? "─ "
-      return horizontalBorder(
-        start: "└",
-        end: "┘",
-        leading: leading,
-        trailing: trailing,
-        width: width
-      )
-    }
-
-    let marked =
-      session.markedApplicationIdentities.isEmpty
-      ? "" : "已选 \(session.markedApplicationIdentities.count) · "
-    let trailing = " \(marked)\(location) ─"
     let leading =
       actions.first(where: {
         TerminalText.displayWidth($0) + TerminalText.displayWidth(trailing) <= width - 2
@@ -1047,18 +1122,16 @@ enum TerminalPickerRenderer {
         right: "",
         width: width
       )
-    } else if let message = session.statusMessage {
-      left = " 提示  \(message)"
-      baseRight = session.isRangeSelecting ? "v 完成 · esc 撤销" : "f / 筛选"
     } else if case .filtering(let edit) = session.phase {
-      let baseRight = "↵ 应用 · esc 还原"
-      let right = session.isPaused ? "已暂停 · \(baseRight)" : baseRight
       return fitFilterEditor(
         query: session.state.query,
         cursorOffset: edit.cursorOffset,
-        right: right,
+        right: filterStatusCommands(session: session, width: width).text,
         width: width
       )
+    } else if let message = session.statusMessage {
+      left = " 提示  \(message)"
+      baseRight = session.isRangeSelecting ? "v 完成 · esc 撤销" : "f / 筛选"
     } else if query.isEmpty {
       left = " 筛选  全部应用"
       baseRight = "\(visibleCount) 个应用"
@@ -1110,7 +1183,7 @@ enum TerminalPickerRenderer {
     cursorOffset: Int,
     width: Int
   ) -> String {
-    let label = " 筛选› "
+    let label = width >= 16 ? " 筛选› " : (width >= 3 ? "/ " : "")
     let labelWidth = TerminalText.displayWidth(label)
     guard width > labelWidth else {
       return TerminalText.clipped(label, to: width)
@@ -1135,17 +1208,20 @@ enum TerminalPickerRenderer {
     application: ApplicationCandidate?,
     selected: Bool,
     marked: Bool,
+    unavailable: Bool = false,
     innerWidth: Int
   ) -> String {
     let marker =
       application == nil
-      ? "  " : "\(selected ? "›" : " ")\(marked ? "✓" : " ")"
+      ? "  " : "\(selected ? "›" : " ")\(unavailable ? "×" : (marked ? "✓" : " "))"
     let pid = application.map { String($0.processIdentifier) } ?? "PID"
     let name = application.map { TerminalText.sanitize($0.name) } ?? "应用"
     let bundle =
       application.map { TerminalText.sanitize($0.bundleIdentifier ?? "-") } ?? "BUNDLE ID"
     let state: String
-    if let application, application.isActive {
+    if unavailable {
+      state = "已退出"
+    } else if let application, application.isActive {
       state = "● 活跃"
     } else if let application, application.isHidden {
       state = "◇ 隐藏"
@@ -1248,15 +1324,16 @@ enum TerminalPickerRenderer {
     case .normal:
       return text
     case .border:
+      if text != "│" {
+        return text.replacingOccurrences(
+          of: "[┌┐└┘─│]+", with: "\u{001B}[38;5;71m$0\u{001B}[0m", options: .regularExpression
+        )
+      }
       code = "38;5;71"
-    case .bold:
+    case .bold, .warning, .accent:
       code = "1"
     case .selected:
       code = "1;7"
-    case .warning:
-      code = "1;33"
-    case .accent:
-      code = "1;36"
     }
     return "\u{001B}[\(code)m\(text)\u{001B}[0m"
   }

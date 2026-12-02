@@ -108,10 +108,10 @@ struct TerminalMouseInteraction {
     switch mouseEvent.action {
     case .scrollUp, .scrollDown:
       isDraggingScrollbar = false
-      guard case .browse = session.phase else {
+      guard session.phase == .browse || session.confirmationPlan != nil else {
         return nil
       }
-      let listRows = max(1, dimensions.rows - 4)
+      let listRows = dimensions.listRows(in: session)
       let startIndex = session.visibleApplicationRange(listRows: listRows).lowerBound
       let offset = mouseEvent.action == .scrollUp ? -3 : 3
       return .positionViewport(startIndex: startIndex + offset, listRows: listRows)
@@ -136,9 +136,6 @@ struct TerminalMouseInteraction {
       return event
     case .leftPress:
       isDraggingScrollbar = false
-      if case .filtering = session.phase {
-        return .escape
-      }
       guard
         let target = TerminalPickerRenderer.mouseTarget(
           session: session,
@@ -237,7 +234,7 @@ final class TerminalPicker: ApplicationPicking {
       defaultAction: action
     )
     var dimensions = terminalDimensions()
-    session.synchronizeViewport(listRows: listRows(for: dimensions))
+    session.synchronizeViewport(listRows: dimensions.listRows(in: session))
     var nextRefresh = ProcessInfo.processInfo.systemUptime + refreshInterval
     render(session: session, dimensions: dimensions, clearScreen: true)
 
@@ -265,7 +262,7 @@ final class TerminalPicker: ApplicationPicking {
         let nextDimensions = terminalDimensions()
         if nextDimensions != dimensions {
           dimensions = nextDimensions
-          session.synchronizeViewport(listRows: listRows(for: dimensions))
+          session.synchronizeViewport(listRows: dimensions.listRows(in: session))
           redraw = true
           clearScreen = true
         }
@@ -297,13 +294,13 @@ final class TerminalPicker: ApplicationPicking {
         try activateInterface(using: &raw)
         _ = session.replaceApplications(refreshApplications())
         dimensions = terminalDimensions()
-        session.synchronizeViewport(listRows: listRows(for: dimensions))
+        session.synchronizeViewport(listRows: dimensions.listRows(in: session))
         nextRefresh = ProcessInfo.processInfo.systemUptime + refreshInterval
         render(session: session, dimensions: dimensions, clearScreen: true)
       case .stay(let redraw):
         if redraw {
           dimensions = terminalDimensions()
-          session.synchronizeViewport(listRows: listRows(for: dimensions))
+          session.synchronizeViewport(listRows: dimensions.listRows(in: session))
           render(session: session, dimensions: dimensions, clearScreen: false)
         }
       }
@@ -622,16 +619,12 @@ final class TerminalPicker: ApplicationPicking {
     )
   }
 
-  private func listRows(for dimensions: TerminalDimensions) -> Int {
-    max(1, dimensions.rows - 4)
-  }
-
   private func pageEvent(
     direction: Int,
     session: PickerSession,
     dimensions: TerminalDimensions
   ) -> PickerEvent {
-    let listRows = listRows(for: dimensions)
+    let listRows = dimensions.listRows(in: session)
     let startIndex = session.visibleApplicationRange(listRows: listRows).lowerBound
     return .positionViewport(
       startIndex: startIndex + direction * listRows,

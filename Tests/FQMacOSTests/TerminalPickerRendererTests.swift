@@ -133,7 +133,7 @@ final class TerminalPickerRendererTests: XCTestCase {
     XCTAssertTrue(output.contains("v  范围"))
     XCTAssertTrue(output.contains("a  全选可见 · i  反选可见 · x  清空全部标记"))
     XCTAssertTrue(output.contains("t  正常退出 · K  强制退出"))
-    XCTAssertTrue(output.contains("确认时保留列表上下文；y 执行"))
+    XCTAssertTrue(output.contains("确认名单可用 ↑↓ 翻阅"))
     XCTAssertTrue(output.contains("F1、? 或 H  帮助"))
     XCTAssertTrue(output.contains("Ctrl-Z  挂起，fg 返回"))
   }
@@ -709,11 +709,14 @@ final class TerminalPickerRendererTests: XCTestCase {
     XCTAssertTrue(output.contains("只会处理剩余 1 个"))
   }
 
-  func testConfirmationKeepsListContextAndUsesTerminalCommandsInsteadOfButtons() {
+  func testConfirmationShowsExactlyThePlannedTargetsAcrossFilters() {
     var session = makeSession()
     _ = session.handle(.text(" "))
     _ = session.handle(.text("j"))
     _ = session.handle(.text(" "))
+    _ = session.handle(.text("f"))
+    _ = session.handle(.text("Finder"))
+    _ = session.handle(.enter)
     _ = session.handle(.text("t"))
 
     let output = render(session, rows: 16, columns: 100)
@@ -721,12 +724,94 @@ final class TerminalPickerRendererTests: XCTestCase {
     XCTAssertTrue(output.contains("PID"))
     XCTAssertTrue(output.contains("Ghostty"))
     XCTAssertTrue(output.contains("微信"))
+    XCTAssertFalse(output.contains("Finder"))
+    XCTAssertEqual(session.confirmationPlan?.applications, Array(applications.prefix(2)))
     XCTAssertTrue(output.contains("确认正常退出"))
     XCTAssertTrue(output.contains("y 执行"))
     XCTAssertTrue(output.contains("n/Esc 返回"))
     XCTAssertFalse(output.contains("[ 执行 ]"))
     XCTAssertFalse(output.contains("[ 取消 ]"))
     XCTAssertFalse(output.contains("←→/Tab"))
+    _ = session.handle(.text("n"))
+    XCTAssertEqual(session.state.selectedApplication, applications[2])
+  }
+
+  func testConfirmationListsAndLabelsTargetsEvenWithNoMatchingBrowseRows() {
+    var session = makeSession()
+    _ = session.handle(.text("a"))
+    _ = session.handle(.text("f"))
+    _ = session.handle(.text("no match"))
+    _ = session.handle(.enter)
+    _ = session.handle(.enter)
+    _ = session.replaceApplications(Array(applications.dropFirst()))
+    let rows = renderedLines(render(session, rows: 10, columns: 90))
+    XCTAssertTrue(rows[3].contains("Ghostty"))
+    XCTAssertTrue(rows[3].contains("×"))
+    XCTAssertTrue(rows[3].contains("已退出"))
+    XCTAssertTrue(rows[4].contains("✓"))
+    XCTAssertFalse(rows.joined().contains("没有匹配"))
+    XCTAssertEqual(
+      session.handle(.confirmExit),
+      .select(
+        ApplicationExitPlan(applications: Array(applications.dropFirst()), action: .forceQuit)))
+  }
+
+  func testSmallWindowsKeepTheFilterCursorAndTheActualConfirmationTarget() {
+    var session = makeSession()
+    let narrow = render(session, rows: 12, columns: 40)
+    for hint in ["f 筛选", "↵ 确认", "? 帮助"] { XCTAssertTrue(narrow.contains(hint), hint) }
+    _ = session.handle(.text("f"))
+    _ = session.handle(.text("微信"))
+    _ = session.handle(.moveHorizontal(-1))
+    for (rows, columns) in [(5, 80), (2, 18), (1, 12)] {
+      XCTAssertTrue(render(session, rows: rows, columns: columns).contains("微█信"))
+    }
+    _ = session.handle(.enter)
+    _ = session.handle(.enter)
+    for size in [(5, 80), (3, 18), (2, 18), (1, 20)] {
+      let lines = renderedLines(render(session, rows: size.0, columns: size.1))
+      XCTAssertTrue(lines.joined().contains("微信"))
+      XCTAssertTrue(lines.allSatisfy { TerminalText.displayWidth($0) == size.1 - 1 })
+    }
+  }
+
+  func testConfirmationMouseActionsOnlyOccupyTheirRenderedCommandCells() {
+    var session = PickerSession(
+      applications: [rendererCandidate(pid: 1, name: "y/n 执行")], initialQuery: "",
+      defaultAction: .forceQuit)
+    _ = session.handle(.enter)
+    for size in [(12, 25), (12, 21), (12, 40), (5, 80), (3, 14), (1, 10)] {
+      let dimensions = TerminalDimensions(rows: size.0, columns: size.1)
+      let lines = renderedLines(render(session, rows: size.0, columns: size.1))
+      let footer = lines[size.0 - 1]
+      for (key, event) in [("y", PickerEvent.confirmExit), ("n", .cancelExit)] {
+        let index = footer.range(of: key, options: .backwards)!.lowerBound
+        let column = TerminalText.displayWidth(String(footer[..<index])) + 1
+        XCTAssertEqual(
+          TerminalPickerRenderer.mouseTarget(
+            session: session, dimensions: dimensions, column: column, row: size.0), .command(event),
+          "\(size) \(key)")
+      }
+      if let index = lines.firstIndex(where: { $0.contains("y/n 执行") }) {
+        XCTAssertNil(
+          mouseTarget(at: "y/n 执行", row: index + 1, session: session, dimensions: dimensions))
+      }
+    }
+  }
+
+  func testCommandTextAndWarningsUseTheTerminalForeground() {
+    var session = makeSession()
+    _ = session.handle(.enter)
+    let dimensions = TerminalDimensions(rows: 12, columns: 80)
+    let colored = TerminalPickerRenderer.render(
+      session: session, dimensions: dimensions, colorEnabled: true, clearScreen: true)
+    let withoutDecorativeColor = colored.replacingOccurrences(
+      of: "\u{001B}\\[38;5;71m[┌┐└┘─│]+\u{001B}\\[0m", with: "", options: .regularExpression)
+    XCTAssertTrue(colored.contains("\u{001B}[38;5;71m"))
+    XCTAssertFalse(withoutDecorativeColor.contains("\u{001B}[38;5;71m"))
+    XCTAssertFalse(colored.contains(";33m"))
+    XCTAssertTrue(colored.contains("\u{001B}[1m ! 未保存的内容可能会丢失"))
+    XCTAssertFalse(render(session, rows: 12, columns: 80).contains("\u{001B}[1m"))
   }
 
   func testRangeSelectionModeAndBulkCommandsAreDiscoverable() {
